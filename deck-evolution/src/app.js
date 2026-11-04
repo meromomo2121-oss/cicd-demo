@@ -55,8 +55,8 @@ const dur = s => s * (state.speed || 1);
 
 /* ============================================================ state */
 const KEY = 'mdde-save-v4';
-const DEFAULT_SETUP = { mode: 'evolution', players: 1, names: ['', '', '', ''], deckKeys: ['monarch', 'shiranui', 'gemknight', 'digitalbug'], timer: 30, order: 'progressive', rewardMode: 'smart', consolation: true, srOdds: 50, presentation: 'standard', pool: 'solo', sameDeck: false, useCustom: false };
-const DEFAULT = { v: 4, lang: 'ar', sound: true, music: false, motion: 'full', speed: 1, nickname: 'Duelist', collection: [], decks: [], session: null, history: [], ach: [], xp: 0, tokens: 0, favs: [], owned: [], ownedDecks: [], custom: [], setup: DEFAULT_SETUP };
+const DEFAULT_SETUP = { mode: 'evolution', players: 1, names: ['', '', '', ''], deckKeys: ['monarch', 'shiranui', 'gemknight', 'digitalbug'], timer: 30, order: 'progressive', rewardMode: 'smart', consolation: true, srOdds: 50, presentation: 'standard', pool: 'solo', sameDeck: false, useCustom: false, hardOnly: true };
+const DEFAULT = { v: 5, lang: 'en', sound: true, music: false, motion: 'full', speed: 1, nickname: 'Duelist', collection: [], decks: [], session: null, history: [], ach: [], xp: 0, tokens: 0, favs: [], owned: [], ownedDecks: [], custom: [], setup: DEFAULT_SETUP };
 let state = load();
 const ui = { view: 'home', slot: 0, previewDeck: null, deckTab: 'solo', colFilter: 'ALL', colType: 'all', colSearch: '', colSort: 'new', builderDeck: null, draft: null, undo: [], bTab: 'main', bSearch: '', bType: 'all', bRar: 'ALL', modal: null, upSel: null, upTab: null, master: 'host', qFilter: 'all', wheelSpinning: false, confirm: null };
 function load() {
@@ -64,6 +64,7 @@ function load() {
   try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { s = {}; }
   const st = { ...clone(DEFAULT), ...s };
   st.setup = { ...clone(DEFAULT_SETUP), ...(s.setup || {}) };
+  if ((s.v || 0) < 5) { st.lang = 'en'; st.setup.hardOnly = true; st.v = 5; }
   return st;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable: the game keeps running in memory */ } }
@@ -274,24 +275,25 @@ const S = () => state.session;
 const curItem = () => { const s = S(); return s && s.plan[s.index]; };
 const curPlayer = () => { const s = S(), it = curItem(); return s && it ? s.players[it.p] : null; };
 const playerDeck = p => p && p.deckUid ? deckBy(p.deckUid) : null;
-function buildPlan(P, order, useCustom) {
+function buildPlan(P, order, useCustom, hardOnly) {
   const custom = useCustom ? state.custom.filter(q => q.reviewed) : [];
+  const diffs = hardOnly ? ['hard', 'legendary'] : DIFFS, n = 40 / diffs.length, nArt = n * .7, nOther = n * .1;
   const byD = {};
-  DIFFS.forEach(d => {
+  diffs.forEach(d => {
     const bank = QBANK.filter(q => q.d === d);
-    let arts = shuffle(bank.filter(q => q.cat === 'art')).slice(0, 7);
+    let arts = shuffle(bank.filter(q => q.cat === 'art')).slice(0, nArt);
     const cust = shuffle(custom.filter(q => q.d === d)).slice(0, 2);
-    arts = [...cust, ...arts].slice(0, 7);
-    byD[d] = [...arts, ...['effect', 'stat', 'mech'].map(cat => pick(bank.filter(q => q.cat === cat)))];
+    arts = [...cust, ...arts].slice(0, nArt);
+    byD[d] = [...arts, ...['effect', 'stat', 'mech'].flatMap(cat => shuffle(bank.filter(q => q.cat === cat)).slice(0, nOther))];
   });
   const per = Array.from({ length: P }, () => []);
-  DIFFS.forEach((d, di) => shuffle(byD[d]).forEach((q, i) => per[(i + di) % P].push(q)));
+  diffs.forEach((d, di) => shuffle(byD[d]).forEach((q, i) => per[(i + di) % P].push(q)));
   per.forEach((list, k) => { per[k] = order === 'random' ? shuffle(list) : shuffle(list).sort((a, b) => DIFFS.indexOf(a.d) - DIFFS.indexOf(b.d)); });
   const plan = [], rounds = Math.max(...per.map(l => l.length));
   for (let r = 0; r < rounds; r++) for (let p = 0; p < P; p++) if (per[p][r]) {
     const q = clone(per[p][r]);
     q.options = shuffle(q.options);
-    plan.push({ q, p, round: r + 1, zx: 25 + rand(50), zy: 25 + rand(50) });
+    plan.push({ q, p, round: r + 1, zx: 32 + rand(36), zy: 32 + rand(36) });
   }
   return plan;
 }
@@ -303,8 +305,8 @@ function startSession() {
     if (mode === 'evolution') { const key = st.sameDeck ? st.deckKeys[0] : st.deckKeys[i]; const d = newDeck(key, name); d.name = `${DECKS[key].name} · ${name}`; state.decks.unshift(d); deckUid = d.uid; }
     return { id: i, name, color: PCOL[i], deckUid, score: 0, correct: 0, wrong: 0, streak: 0, maxStreak: 0, legStreak: 0, time: 0, by: Object.fromEntries(DIFFS.map(d => [d, { c: 0, n: 0 }])), rewards: { N: 0, R: 0, SR: 0, UR: 0 }, events: [], answers: [], vault: [], upgrades: 0 };
   });
-  const rules = { mode, timer: st.timer, order: st.order, rewardMode: st.rewardMode, consolation: st.consolation, srOdds: st.srOdds, presentation: st.presentation, casual: !!(st.useCustom && state.custom.some(q => q.reviewed)) };
-  state.session = { id: uid(), mode, rules, players, plan: buildPlan(P, st.order, st.useCustom), index: 0, stage: P > 1 && st.presentation !== 'tv' ? 'turn' : 'question', startedAt: Date.now(), turnStart: Date.now(), paused: 0, choices: [], reward: null, claimedAt: -1, wheel: null, cons: null, selected: null, result: null, qmShown: st.presentation !== 'tv', qmLock: null };
+  const rules = { mode, hardOnly: !!st.hardOnly, timer: st.timer, order: st.order, rewardMode: st.rewardMode, consolation: st.consolation, srOdds: st.srOdds, presentation: st.presentation, casual: !!(st.useCustom && state.custom.some(q => q.reviewed)) };
+  state.session = { id: uid(), mode, rules, players, plan: buildPlan(P, st.order, st.useCustom, st.hardOnly), index: 0, stage: P > 1 && st.presentation !== 'tv' ? 'turn' : 'question', startedAt: Date.now(), turnStart: Date.now(), paused: 0, choices: [], reward: null, claimedAt: -1, wheel: null, cons: null, selected: null, result: null, qmShown: st.presentation !== 'tv', qmLock: null };
   players.forEach(p => p.events.push({ round: 0, type: 'start', deck: p.deckUid ? deckBy(p.deckUid).starter : null }));
   save();
 }
@@ -624,7 +626,7 @@ function vPlay() {
   <div class="setup-grid"><div style="display:grid;gap:16px;min-width:0">
     <div class="panel"><div class="spread"><div><div class="eyebrow">01 · ${t('الوضع', 'MODE')}</div></div></div>
       <div class="seg" style="margin-top:10px">${R('mode', 'evolution', '⚔ Deck Evolution')}${R('mode', 'classic', '✧ Classic Quiz')}</div>
-      <p class="small muted" style="margin:8px 0 0">${evo ? t('الندرة حسب الصعوبة: سهل N، متوسط R، صعب SR، أسطوري UR. الخطأ لا يعطي تطوير للتشكيلة.', 'Rarity by difficulty: Easy N, Medium R, Hard SR, Legendary UR. A miss gives no deck upgrade.') : t('الصح = UR مضمون. الخطأ = عجلة القدر (SR أو R). الكروت تروح لمجموعتك.', 'Correct = guaranteed UR. Miss = Fate Wheel (SR or R). Cards go to your collection.')}</p></div>
+      <p class="small muted" style="margin:8px 0 0">${evo ? t('الندرة حسب الصعوبة: سهل N، متوسط R، صعب SR، أسطوري UR. الخطأ لا يعطي تطوير للتشكيلة.', 'Rarity by difficulty: Easy N, Medium R, Hard SR, Legendary UR. In Hard + Legendary mode every correct answer is SR or UR. A miss gives no deck upgrade.') : t('الصح = UR مضمون. الخطأ = عجلة القدر (SR أو R). الكروت تروح لمجموعتك.', 'Correct = guaranteed UR. Miss = Fate Wheel (SR or R). Cards go to your collection.')}</p></div>
     <div class="panel"><div class="eyebrow">02 · ${t('اللاعبون', 'DUELISTS')}</div>
       <div class="seg" style="margin:10px 0">${[1, 2, 3, 4].map(n => `<button class="${st.players === n ? 'on' : ''}" data-act="set" data-k="players" data-val="${n}" data-num="1">${n} ${t('لاعب', n > 1 ? 'players' : 'player')}</button>`).join('')}</div>
       <div class="players">${Array.from({ length: st.players }, (_, i) => `<div class="pslot" style="--pc:${PCOL[i]}"><span class="pn">${i + 1}</span><div class="row" style="flex-wrap:nowrap"><input class="field" id="pname-${i}" data-pname="${i}" maxlength="22" placeholder="${i === 0 ? esc(state.nickname) : t('اسم المبارز', 'Duelist name')}" value="${esc(st.names[i] || '')}">${evo && !st.sameDeck ? `<button class="btn sm ${ui.slot === i ? 'gold' : 'ghost'}" data-act="slot" data-i="${i}" style="flex:none" title="${t('اختر تشكيلة هذا اللاعب', 'Choose this player\'s deck')}">${C(COVER[st.deckKeys[i]]) ? DECKS[st.deckKeys[i]].glyph : ''} ${esc(DECKS[st.deckKeys[i]].archetypes[0])}</button>` : ''}</div></div>`).join('')}</div>
@@ -638,6 +640,7 @@ function vPlay() {
     <div class="panel"><div class="eyebrow">${evo ? '04' : '03'} · ${t('قواعد المباراة', 'MATCH RULES')}</div>
       <div class="grid2" style="margin-top:12px">
         <div><label class="lbl">${t('مؤقت السؤال', 'Question timer')}</label><div class="seg">${[0, 15, 30, 45].map(v => `<button class="${st.timer === v ? 'on' : ''}" data-act="set" data-k="timer" data-val="${v}" data-num="1">${v ? v + 's' : t('بدون', 'Off')}</button>`).join('')}</div></div>
+        <div><label class="lbl">${t('صعوبة الأسئلة', 'Question difficulty')}</label><div class="seg"><button class="${st.hardOnly ? 'on' : ''}" data-act="setb" data-k="hardOnly" data-val="1">${t('صعب + أسطوري فقط', 'Hard + Legendary only')}</button><button class="${!st.hardOnly ? 'on' : ''}" data-act="setb" data-k="hardOnly" data-val="0">${t('كل المستويات', 'All four tiers')}</button></div></div>
         <div><label class="lbl">${t('ترتيب الأسئلة', 'Question order')}</label><div class="seg">${R('order', 'progressive', t('تصاعدي', 'Rising difficulty'))}${R('order', 'random', t('عشوائي', 'Random'))}</div></div>
         ${evo ? `<div><label class="lbl">${t('نظام الجوائز', 'Reward engine')}</label><div class="seg">${R('rewardMode', 'smart', t('ذكي حسب التشكيلة', 'Deck-aware'))}${R('rewardMode', 'random', 'PURE RANDOM')}</div></div>
         <div><label class="lbl">${t('عجلة المواساة عند الخطأ', 'Consolation wheel on a miss')}</label><div class="seg"><button class="${st.consolation ? 'on' : ''}" data-act="setb" data-k="consolation" data-val="1">${t('تشغيل', 'On')}</button><button class="${!st.consolation ? 'on' : ''}" data-act="setb" data-k="consolation" data-val="0">${t('إيقاف', 'Off')}</button></div></div>` : `<div><label class="lbl">${t('احتمال SR في عجلة القدر', 'Fate Wheel SR chance')}</label><div class="seg">${[30, 50, 70].map(v => `<button class="${st.srOdds === v ? 'on' : ''}" data-act="set" data-k="srOdds" data-val="${v}" data-num="1">SR ${v}%</button>`).join('')}</div></div>`}
@@ -648,9 +651,9 @@ function vPlay() {
   </div>
   <div style="display:grid;gap:16px;min-width:0">${evo ? deckPreview(pv) : `<div class="panel"><div class="eyebrow">CLASSIC QUIZ</div><h3 style="margin:6px 0">${t('مجمّع الجوائز', 'Reward pools')}</h3>${RARS.slice(0, 3).map(r => `<div class="spread small" style="padding:6px 0;border-bottom:1px solid var(--line)">${badge(r)}<span class="num">${rewardPool(r).length} ${t('كرت', 'cards')}</span></div>`).join('')}<p class="small muted">${t('كل الكروت بندرتها الحقيقية في Master Duel.', 'Every card carries its real Master Duel rarity.')}</p></div>`}
     <div class="panel"><div class="eyebrow">${t('ملخص القواعد', 'RULES SUMMARY')}</div><div class="rules" style="margin-top:10px">
-      <div><span>${t('الأسئلة', 'Questions')}</span><b>40 · 10/10/10/10</b></div><div><span>${t('الفئات', 'Categories')}</span><b>28 ${t('صورة', 'art')} · 4 · 4 · 4</b></div>
+      <div><span>${t('الأسئلة', 'Questions')}</span><b>40 · ${st.hardOnly ? 'Hard 20 / Legendary 20' : '10/10/10/10'}</b></div><div><span>${t('الفئات', 'Categories')}</span><b>28 ${t('صورة', 'art')} · 4 · 4 · 4</b></div>
       <div><span>${t('النقاط', 'Points')}</span><b class="num">100 / 200 / 350 / 600</b></div><div><span>${t('المؤقت', 'Timer')}</span><b>${st.timer ? st.timer + 's' : t('بدون', 'Off')}</b></div>
-      <div><span>${t('الجوائز', 'Rewards')}</span><b>${evo ? 'N / R / SR / UR' : 'UR · SR ' + st.srOdds + '% / R ' + (100 - st.srOdds) + '%'}</b></div>
+      <div><span>${t('الجوائز', 'Rewards')}</span><b>${evo ? (st.hardOnly ? 'SR / UR' : 'N / R / SR / UR') : 'UR · SR ' + st.srOdds + '% / R ' + (100 - st.srOdds) + '%'}</b></div>
       <div><span>${t('كسر التعادل', 'Tie-break')}</span><b>${t('أسطوري ← صعب ← دقة ← وقت', 'Legendary → Hard → Accuracy → Time')}</b></div></div>
       <button class="btn gold block lg" style="margin-top:16px" data-act="begin">⚔ ${t('ابدأ 40 سؤال', 'START 40 QUESTIONS')}</button></div>
   </div></div>`;
@@ -686,7 +689,8 @@ function showcase(s, it, q) {
   const c = C(q.card), done = s.stage === 'feedback';
   if (q.cat === 'art' || (q.cat === 'custom' && c)) {
     const z = q.zoom || 1;
-    return `<div class="artframe ${done ? 'revealed' : ''}" style="--z:${z};--zx:${it.zx}%;--zy:${it.zy}%">${img(c, 'Mystery card artwork')}${z > 1 && !done ? `<span class="zoomtag badge b-${q.d}">${t('صورة مقرّبة', 'ZOOMED')} ×${z}</span>` : ''}</div>`;
+    const gray = q.d === 'legendary' && q.cat === 'art';
+    return `<div class="artframe ${done ? 'revealed' : ''} ${gray ? 'gray' : ''}" style="--z:${z};--zx:${it.zx}%;--zy:${it.zy}%">${img(c, 'Mystery card artwork')}${z > 1 && !done ? `<span class="zoomtag badge b-${q.d}">${t('صورة مقرّبة', 'ZOOMED')} ×${z}${gray ? ' · ' + t('بالأبيض والأسود', 'GRAYSCALE') : ''}</span>` : ''}</div>`;
   }
   if (q.cat === 'stat') {
     const f = q.field, hideS = f === 'atk' || f === 'def', label = { atk: 'ATK', def: 'DEF', level: 'LEVEL', linkval: 'LINK' }[f];
@@ -723,7 +727,7 @@ function arenaSide(s, p) {
     <div class="panel tight"><div class="eyebrow">${t('لوحة النتائج', 'SCOREBOARD')}</div>${s.players.map(pl => `<div class="pl ${pl.id === p.id ? 'on' : ''}" style="--pc:${pl.color}"><span class="av">${esc(pl.name.charAt(0).toUpperCase())}</span><div style="min-width:0"><strong>${esc(pl.name)}</strong><span class="small muted">${pl.correct}✓ ${pl.wrong}✕ · ⚡${pl.streak}${pl.deckUid ? ' · ' + esc(DECKS[deckBy(pl.deckUid)?.starter]?.archetypes[0] || '') : ''}</span></div><span class="sc">${fmt(pl.score)}</span></div>`).join('')}</div>
     <div class="panel tight"><div class="eyebrow">${esc(p.name)} · ${t('الجوائز', 'REWARDS')}</div><div class="rewards4" style="margin-top:10px">${RARS.map(r => `<div>${badge(r)}<b class="num">${p.rewards[r]}</b></div>`).join('')}</div>
       ${deck ? `<div class="divider"></div><div class="spread small"><span>${t('مستوى التشكيلة', 'Deck tier')}</span><b style="color:var(--gold)">${esc(tr.name)}</b></div><div class="meter" style="margin-top:6px"><i style="width:${tr.next ? Math.min(100, tr.pts / tr.next * 100) : 100}%;background:linear-gradient(90deg,var(--violet),var(--gold))"></i></div><div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="show-deck" data-u="${deck.uid}">▥ ${t('شوف تشكيلتي', 'View deck')}</button>${p.vault.length ? `<span class="chip">${p.vault.length} ${t('محفوظ لاحقًا', 'kept for later')}</span>` : ''}</div>` : ''}</div>
-    <div class="panel tight"><div class="eyebrow">🔒︎ ${t('قواعد مقفلة', 'LOCKED RULES')}</div><div class="rules small" style="margin-top:8px"><div><span>${t('الوضع', 'Mode')}</span><b>${s.mode === 'classic' ? 'Classic' : 'Evolution'}</b></div><div><span>${t('المؤقت', 'Timer')}</span><b>${s.rules.timer ? s.rules.timer + 's' : t('بدون', 'Off')}</b></div><div><span>${t('الجوائز', 'Rewards')}</span><b>${s.mode === 'classic' ? 'SR ' + s.rules.srOdds + '%' : s.rules.rewardMode === 'random' ? 'Pure random' : t('ذكية', 'Deck-aware')}</b></div>${s.rules.casual ? `<div><span>${t('النوع', 'Type')}</span><b>${t('ودية', 'Casual')}</b></div>` : ''}</div>
+    <div class="panel tight"><div class="eyebrow">🔒︎ ${t('قواعد مقفلة', 'LOCKED RULES')}</div><div class="rules small" style="margin-top:8px"><div><span>${t('الوضع', 'Mode')}</span><b>${s.mode === 'classic' ? 'Classic' : 'Evolution'}</b></div><div><span>${t('المؤقت', 'Timer')}</span><b>${s.rules.timer ? s.rules.timer + 's' : t('بدون', 'Off')}</b></div><div><span>${t('الصعوبة', 'Difficulty')}</span><b>${s.rules.hardOnly ? 'Hard + Legendary' : t('كل المستويات', 'All tiers')}</b></div><div><span>${t('الجوائز', 'Rewards')}</span><b>${s.mode === 'classic' ? 'SR ' + s.rules.srOdds + '%' : s.rules.rewardMode === 'random' ? 'Pure random' : t('ذكية', 'Deck-aware')}</b></div>${s.rules.casual ? `<div><span>${t('النوع', 'Type')}</span><b>${t('ودية', 'Casual')}</b></div>` : ''}</div>
       <button class="btn sm bad" style="margin-top:10px" data-act="abandon">${t('إنهاء الجولة', 'Abandon run')}</button></div>
   </aside>`;
 }
@@ -909,7 +913,7 @@ function vHelp() {
     <div class="divider"></div><div class="eyebrow">${t('اللعب الجماعي', 'MULTIPLAYER')}</div><p class="small muted">${t('2–4 لاعبين على نفس الجهاز. كل لاعب يأخذ نفس عدد الأسئلة من كل صعوبة. وضع مدير المسابقة يعرض السؤال على شاشة كبيرة: المدير يكشف الخيارات، يقفل إجابة اللاعب، ويكشف الصح.', '2–4 players on one device. Each player gets the same number of questions per difficulty. Quiz Master mode puts the question on a big screen: the host reveals options, locks the called answer and reveals the result.')}</p>
     <div class="eyebrow">${t('كسر التعادل', 'TIE-BREAKERS')}</div><p class="small muted">${t('1) أسئلة Legendary صحيحة 2) أسئلة Hard صحيحة 3) الدقة 4) الوقت الأقل. إذا تساوى كل شي = تعادل.', '1) Legendary correct 2) Hard correct 3) Accuracy 4) Shorter total time. If all equal, it is a draw.')}</p></div></div>
   ${sec(t('الأسئلة', 'Questions'))}<div class="panel"><div class="grid4" style="text-align:center">${[['28', t('صورة الكرت', 'Artwork')], ['4', t('تأثير الكرت', 'Card effect')], ['4', t('الخصائص', 'Stats')], ['4', t('القواعد والأركيتايب', 'Mechanics')]].map(([n, l]) => `<div><b style="font:900 34px var(--f-display);color:var(--gold)">${n}</b><div class="small muted">${l}</div></div>`).join('')}</div>
-    <p class="small muted">${t(`كل تحدي يسحب 40 سؤال من بنك فيه ${QBANK.length} سؤال موثّق. أسئلة Hard و Legendary تعرض الصورة مقرّبة على جزء منها. الصور بدون اسم الكرت، وأسئلة الخصائص تخفي القيمة المطلوبة.`, `Each run draws 40 questions from a bank of ${QBANK.length} verified questions. Hard and Legendary art is shown zoomed in. Artwork never shows the card name, and stat questions hide the value being asked.`)}</p></div>
+    <p class="small muted">${t(`كل تحدي يسحب 40 سؤال من بنك فيه ${QBANK.length} سؤال موثّق. كل الصور مقرّبة (×1.6 إلى ×2.6)، وصور Legendary بالأبيض والأسود. الخيارات الخاطئة من نفس الأركيتايب، وأرقام الخصائص قريبة جدًا من الصح. وضع "صعب + أسطوري فقط" يعطيك 20 Hard و 20 Legendary.`, `Each run draws 40 questions from a bank of ${QBANK.length} verified questions. All artwork is zoomed in (×1.6 to ×2.6), and Legendary artwork is grayscale. Wrong answers come from the same archetype, and stat options sit close to the real value. "Hard + Legendary only" mode gives you 20 Hard and 20 Legendary questions.`)}</p></div>
   ${sec(t('القانونية والبيانات', 'Legality & Data'))}<div class="panel small"><p>${t('الندرة تأتي فقط من حقل md_rarity في YGOPRODeck، وليست من ندرة TCG. الندرة لا تعني قوة الكرت — نظام الاقتراحات يعتمد على التآزر مع التشكيلة.', 'Rarity comes only from YGOPRODeck md_rarity, never from TCG set rarity. Rarity is not strength: suggestions are based on deck synergy.')}</p><p>${t(`قائمة Master Duel للمحظور والمحدود: لقطة بتاريخ ${GD.meta.snapshot} من MasterDuelMeta (${GD.meta.banlistSize} كرت). التحقق: 40–60 Main، 0–15 Extra، 3 نسخ، Forbidden=0، Limited=1، Semi-Limited=2.`, `Master Duel Forbidden & Limited List: snapshot of ${GD.meta.snapshot} from MasterDuelMeta (${GD.meta.banlistSize} cards). Checks: 40–60 Main, 0–15 Extra, 3 copies, Forbidden=0, Limited=1, Semi-Limited=2.`)}</p><p class="muted">${t('موقع جماهيري غير رسمي. أسماء الكروت وصورها ملك لأصحابها. لا يوجد ربط مع حسابات Konami.', 'Unofficial fan site. Card names and artwork belong to their owners. There is no link to Konami accounts.')}</p></div>`;
 }
 function vPrefs() {
@@ -1144,7 +1148,7 @@ function start() {
   if (S() && S().stage === 'question') { S().turnStart = Date.now(); S().paused = 0; S().pauseAt = null; }
   if (S() && S().stage === 'wheel' && S().wheel && S().wheel.seg !== null) S().wheel.angle = (S().wheel.target || 0) % 360;
   BG.init(); render();
-  window.__DE = { state: () => state, ui, QBANK, DECKS, validate, buildPlan, rankPlayers, makeChoices, fit, suggestions };
+  window.__DE = { state: () => state, ui, QBANK, buildPlanHard: P => buildPlan(P, 'progressive', false, true), DECKS, validate, buildPlan, rankPlayers, makeChoices, fit, suggestions };
 }
 document.addEventListener('error', e => { if (e.target && e.target.tagName === 'IMG') e.target.style.visibility = 'hidden'; }, true);
 start();

@@ -22,7 +22,7 @@ page = src.replace("__CSS__", css).replace("__JS__", js.replace("__GAME_DATA__",
 (root / "dist" / "artifact.html").write_text(page)
 (root / "data").mkdir(exist_ok=True)
 (root / "data" / "game-data.json").write_text(data)
-standalone = ('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
+standalone = ('<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">'
               '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body>'
               + page + "</body></html>")
 (root / "index.html").write_text(standalone)
