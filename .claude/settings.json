@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "extraKnownMarketplaces": {
+    "mattpocock":              { "source": { "source": "github", "repo": "mattpocock/skills" } },
+    "superpowers-dev":         { "source": { "source": "github", "repo": "obra/superpowers" } },
+    "taste-skill":             { "source": { "source": "github", "repo": "Leonxlnx/taste-skill" } },
+    "hyperframes":             { "source": { "source": "github", "repo": "heygen-com/hyperframes" } },
+    "anthropic-agent-skills":  { "source": { "source": "github", "repo": "anthropics/skills" } },
+    "thedotmack":              { "source": { "source": "github", "repo": "thedotmack/claude-mem" } },
+    "humanizer":               { "source": { "source": "github", "repo": "blader/humanizer" } },
+    "last30days-skill":        { "source": { "source": "github", "repo": "mvanhorn/last30days-skill" } },
+    "agricidaniel-claude-seo": { "source": { "source": "github", "repo": "AgriciDaniel/claude-seo" } },
+    "ponytail":                { "source": { "source": "github", "repo": "DietrichGebert/ponytail" } },
+    "heydamir":                { "source": { "source": "github", "repo": "heydamir/unslop" } },
+    "egm":                     { "source": { "source": "github", "repo": "google/elephant-goldfish-model" } }
+  },
+  "enabledPlugins": {
+    "mattpocock-skills@mattpocock": true,
+    "superpowers@superpowers-dev": true,
+    "taste-skill@taste-skill": true,
+    "hyperframes@hyperframes": true,
+    "document-skills@anthropic-agent-skills": true,
+    "example-skills@anthropic-agent-skills": true,
+    "claude-mem@thedotmack": true,
+    "humanizer@humanizer": true,
+    "last30days@last30days-skill": true,
+    "claude-seo@agricidaniel-claude-seo": true,
+    "ponytail@ponytail": true,
+    "unslop@heydamir": true,
+    "egm@egm": true,
+    "claude-code-setup@claude-plugins-official": true
+  }
+}
